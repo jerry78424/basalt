@@ -184,6 +184,7 @@ To inspect the engine command before a run, use `bin/basalt-bench --config basal
 - `concur9_logit_hash=1`: print a hash of each accepted row's head logits on stderr.
 - `spec_log=1`: with `--draft-log`, also write each row's target distribution.
 - `host_ev=1`: print GPU time per window's verify, commit and draft, and the idle gap.
+- `seed_keep=V`: under `--serve`, a new prompt keeps this fraction V of the previous turn's routing counts when it seeds the adaptive tier (default 0.3; V outside [0,1] or non-finite uses the default).
 
 ## `basalt-plan`
 

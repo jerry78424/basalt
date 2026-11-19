@@ -17,15 +17,16 @@ bool sync_event(cudaEvent_t ev, const char* what) {
 }  // namespace
 
 // Seeds the adaptive tier's usage counts from the routing of the prompt just read, so the first adaptation rounds
-// of a request already move the experts the new topic uses toward the GPUs.  The earlier usage decays to kSeedKeep and
-// the prompt adds its routed-entry counts scaled to kSeedTokens tokens of usage.  Resident experts are always seeded;
-// of the rest only the kSeedTop with the most prompt entries are (a peer-held one weighs kPeerHeldWeight, since it
-// costs less to leave where it is than a CPU one).
+// of a request already move the experts the new topic uses toward the GPUs.  The earlier usage is kept at the
+// `seed_keep` experiment gate (--exp seed_keep=V, default 0.3) and the prompt adds its routed-entry counts scaled to
+// kSeedTokens tokens of usage.  Resident experts are always seeded; of the rest only the kSeedTop with the most prompt
+// entries are (a peer-held one weighs kPeerHeldWeight, since it costs less to leave where it is than a CPU one).  A V
+// outside [0,1] or non-finite uses the default.  The gate bites only from the request after the first that seeds (that
+// first one multiplies a zero usage vector), so it measures cross-turn placement.
 void seed_usage_from_prompt(std::vector<float>& usage, const std::vector<uint32_t>& hist, int64_t tokens,
                             const std::vector<int32_t>& host_res, const std::vector<uint8_t>& loan_experts,
                             int64_t n_expert, const basalt::core::PeerExperts& peer) {
     constexpr double kSeedTokens = 64.0;
-    constexpr float kSeedKeep = 0.3f;
     constexpr size_t kSeedTop = 32;
     if (tokens <= 0 || usage.empty() || hist.size() != usage.size() || host_res.size() != usage.size()) return;
     std::vector<uint8_t> allow(hist.size(), 1);
@@ -42,7 +43,9 @@ void seed_usage_from_prompt(std::vector<float>& usage, const std::vector<uint32_
                       [](const auto& a, const auto& b) { return a.first > b.first || (a.first == b.first && a.second < b.second); });
     for (size_t j = 0; j < k; ++j) allow[rank[j].second] = 1;
     const float scale = (float) (kSeedTokens / (double) tokens);
-    for (size_t i = 0; i < hist.size(); ++i) usage[i] = usage[i] * kSeedKeep + (allow[i] ? scale * (float) hist[i] : 0.0f);
+    const double keep = basalt::core::exp_flag("seed_keep", 0.3);
+    const float seed_keep = (keep >= 0.0 && keep <= 1.0) ? (float) keep : 0.3f;
+    for (size_t i = 0; i < hist.size(); ++i) usage[i] = usage[i] * seed_keep + (allow[i] ? scale * (float) hist[i] : 0.0f);
 }
 
 // The same with free places of the RAM copy instead of exchange buffers (see FileExpertSource::set_spares): each
