@@ -7,7 +7,9 @@
    selects the locale and builds BTI18N from its dictionary.
 
    The locale is the one stored in localStorage under basalt-lang, else
-   the browser's language when a dictionary exists for it, else English.
+   English. (Strata custom: the cold default is English, not the browser's
+   language - upstream used navigator.language, which opened the console in
+   Chinese on a zh host; an explicit menu choice, stored in basalt-lang, wins.)
    The top bar's "..." menu (topbar.js) lists one language per dictionary,
    named by its name field; BTI18N.setLang stores the choice and switches in place, with no reload: every dictionary is already
    loaded, so it swaps the active one, sets <html lang> and <html dir>, re-applies the data-i18n markup and then tells each subscriber.
@@ -31,8 +33,11 @@
   // right-to-left languages: <html dir> follows the language, and the page's stylesheet mirrors its layout under [dir="rtl"]
   var rtl = { ar: true };
   var stored = localStorage.getItem('basalt-lang');
-  var browser = (navigator.language || '').toLowerCase().split('-')[0];
-  var lang = locales[stored] ? stored : locales[browser] ? browser : 'en';
+  // Strata custom: open the console in English by default. Upstream falls back to
+  // navigator.language, which on a zh host opens the monitor/dashboard in Chinese; this
+  // box runs zh-TW. An explicit pick from the top-bar "..." -> Language menu still wins
+  // (it stores localStorage basalt-lang, checked first on the line above).
+  var lang = locales[stored] ? stored : 'en';
   var dict = locales[lang];
   var listeners = [];
 
